@@ -15,10 +15,14 @@ export function ebayImageURL(value) {
 }
 export function validateSearch(params) {
   const q = (params.get('q') || '').trim(); const mode = params.get('mode') || 'title'; const marketplace = params.get('marketplace') || 'EBAY_IE';
-  if (!q || q.length > 180 || !['title','barcode','lego'].includes(mode) || !markets.has(marketplace)) throw new ProviderError('Invalid search. Use a title, barcode or LEGO set number.', 400);
+  if (!q || q.length > 180 || !['title','barcode','lego','cards'].includes(mode) || !markets.has(marketplace)) throw new ProviderError('Invalid search. Use a title, barcode, card or LEGO set number.', 400);
   if (mode === 'barcode' && !validGTIN(q)) throw new ProviderError('Invalid UPC or EAN barcode.', 400);
   if (mode === 'lego' && !/^\d{3,10}(-\d{1,3})?$/.test(q)) throw new ProviderError('Use a LEGO set number, for example 10281-1.', 400);
   return { q, mode, marketplace };
+}
+function mapPokewallet(data) {
+  const rows = Array.isArray(data?.data) ? data.data : (Array.isArray(data?.results) ? data.results : []);
+  return rows.slice(0,20).map(x => { const cm=x.cardmarket||x.cardMarket||x.prices?.cardmarket||{}; const value=cm.trend??cm.avg30??cm.averageSellPrice??cm.avg??cm.low??null; return {id:String(x.id||x.card_id||x.name),title:String(x.name||x.card_info?.name||'Trading card'),price:value==null?null:Number(value),currency:'EUR',condition:'',source:'Cardmarket via Pok�Wallet',url:safeURL(x.url||x.cardmarket_url||''),image:ebayImageURL(x.image||x.image_url||x.card_info?.image||''),edition:String(x.set?.name||x.set_name||x.card_info?.set_name||'')}; });
 }
 export function mapEbay(data) {
   return (data.itemSummaries || []).filter(x => x.buyingOptions?.includes('FIXED_PRICE')).slice(0,20).map(x => {
@@ -64,11 +68,12 @@ export function createProviders({ env = process.env, fetcher = fetch, now = Date
     },
     async search(params) {
       const {q,mode,marketplace}=validateSearch(params);
+      if(mode==='cards') { if(!env.POKEWALLET_API_KEY)throw new ProviderError('Card pricing is not connected. Add POKEWALLET_API_KEY on the server.',503); const url=new URL('https://api.pokewallet.io/search');url.searchParams.set('q',q);url.searchParams.set('limit','20'); const data=await jsonFetch(url,{headers:{'X-API-Key':env.POKEWALLET_API_KEY}}); return {items:mapPokewallet(data),notice:'Cardmarket EUR estimates via Pok�Wallet, refreshed daily. Confirm language, set, number and condition.'}; }
       if(mode==='lego') {
         if(!env.REBRICKABLE_API_KEY)throw new ProviderError('LEGO catalogue is not connected. Add a Rebrickable API key on the server, or enter the set manually.',503);
         const number=q.includes('-')?q:`${q}-1`;
         const data=await jsonFetch(`https://rebrickable.com/api/v3/lego/sets/${encodeURIComponent(number)}/`,{headers:{Authorization:`key ${env.REBRICKABLE_API_KEY}`}});
-        return {items:[{id:data.set_num,title:String(data.name),edition:`${data.set_num} · ${data.year} · ${data.num_parts} pieces`,price:null,currency:'EUR',condition:'',source:'Rebrickable',url:safeURL(data.set_url)}],notice:'LEGO catalogue metadata from Rebrickable. No price estimate is supplied. Confirm the set and edition.'};
+        return {items:[{id:data.set_num,title:String(data.name),edition:`${data.set_num} � ${data.year} � ${data.num_parts} pieces`,price:null,currency:'EUR',condition:'',source:'Rebrickable',url:safeURL(data.set_url)}],notice:'LEGO catalogue metadata from Rebrickable. No price estimate is supplied. Confirm the set and edition.'};
       }
       if(!env.EBAY_CLIENT_ID||!env.EBAY_CLIENT_SECRET)throw new ProviderError('eBay is not connected yet. Add developer credentials on the server, or enter your item manually.',503);
       const access=await getToken();const url=new URL('https://api.ebay.com/buy/browse/v1/item_summary/search');
@@ -78,3 +83,4 @@ export function createProviders({ env = process.env, fetcher = fetch, now = Date
     }
   };
 }
+
