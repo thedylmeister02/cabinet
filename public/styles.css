@@ -6,3 +6,12 @@
 
 :root[data-theme='dark']{color:#e8eee8;background:#111815;--green:#8fc4a5;--muted:#aab8ad;--line:#33433a;--paper:#1b2520;--gold:#e5c181}:root[data-theme='dark'] body{background:#111815}:root[data-theme='dark'] .sidebar{background:#17211c}:root[data-theme='dark'] .aside-card{background:#202b24;border-color:#33433a}:root[data-theme='dark'] .field input,:root[data-theme='dark'] .field select,:root[data-theme='dark'] .field textarea{background:#121a16;color:#e8eee8;border-color:#405248}:root[data-theme='dark'] .bottom-nav{background:#17211cf5}:root[data-theme='dark'] .empty{background:#1b2921}:root[data-theme='dark'] .notice{background:#302b20;color:#e9d8a8;border-color:#6b5b39}
 
+/* Portfolio-style collection overview */
+.hero{background:linear-gradient(135deg,#123b30 0%,#1d5b48 58%,#2d7258 100%);box-shadow:0 18px 35px #183c3226}
+.hero-amount{font-size:52px;font-weight:400;letter-spacing:-2px}
+.hero-sub{letter-spacing:.2px}
+.hero-bottom{border-top:1px solid #ffffff2b;padding-top:18px;margin-top:22px}
+.hero-bottom>div{flex:1}.hero-bottom strong{font-size:17px}
+.hero-art{opacity:.12}
+.aside-card{box-shadow:0 12px 28px #183c3210}
+
