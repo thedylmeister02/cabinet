@@ -43,6 +43,7 @@ export function createApp({env=process.env,providers=createProviders({env})}={})
         }
         if(url.pathname==='/api/status')return json(200,providers.status());
         if(url.pathname==='/api/search')return json(200,await providers.search(url.searchParams));
+        if(url.pathname==='/api/sold-search')return json(200,await providers.soldSearch(url.searchParams));
         return json(404,{error:'API endpoint not found.'});
       }
       if(!['GET','HEAD'].includes(req.method))return json(405,{error:'Method not allowed.'});
