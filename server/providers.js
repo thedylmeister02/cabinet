@@ -15,14 +15,16 @@ export function ebayImageURL(value) {
 }
 export function validateSearch(params) {
   const q = (params.get('q') || '').trim(); const mode = params.get('mode') || 'title'; const marketplace = params.get('marketplace') || 'EBAY_IE';
-  if (!q || q.length > 180 || !['title','barcode','lego','cards'].includes(mode) || !markets.has(marketplace)) throw new ProviderError('Invalid search. Use a title, barcode, card or LEGO set number.', 400);
+  if (!q || q.length > 180 || !['title','barcode','lego'].includes(mode) || !markets.has(marketplace)) throw new ProviderError('Invalid search. Use a title, barcode or LEGO set number.', 400);
   if (mode === 'barcode' && !validGTIN(q)) throw new ProviderError('Invalid UPC or EAN barcode.', 400);
   if (mode === 'lego' && !/^\d{3,10}(-\d{1,3})?$/.test(q)) throw new ProviderError('Use a LEGO set number, for example 10281-1.', 400);
   return { q, mode, marketplace };
 }
-function mapPokewallet(data) {
-  const rows = Array.isArray(data?.data) ? data.data : (Array.isArray(data?.results) ? data.results : []);
-  return rows.slice(0,20).map(x => { const cm=x.cardmarket||x.cardMarket||x.prices?.cardmarket||{}; const value=cm.trend??cm.avg30??cm.averageSellPrice??cm.avg??cm.low??null; return {id:String(x.id||x.card_id||x.name),title:String(x.name||x.card_info?.name||'Trading card'),price:value==null?null:Number(value),currency:'EUR',condition:'',source:'Cardmarket via Pok�Wallet',url:safeURL(x.url||x.cardmarket_url||''),image:ebayImageURL(x.image||x.image_url||x.card_info?.image||''),edition:String(x.set?.name||x.set_name||x.card_info?.set_name||'')}; });
+export function validateSoldSearch(params) {
+  const q=(params.get('q')||'').trim();
+  const marketplace=params.get('marketplace')||'EBAY_IE';
+  if(!q||q.length>180||!markets.has(marketplace))throw new ProviderError('Enter an item title and supported marketplace.',400);
+  return {q,marketplace};
 }
 export function mapEbay(data) {
   return (data.itemSummaries || []).filter(x => x.buyingOptions?.includes('FIXED_PRICE')).slice(0,20).map(x => {
@@ -68,7 +70,6 @@ export function createProviders({ env = process.env, fetcher = fetch, now = Date
     },
     async search(params) {
       const {q,mode,marketplace}=validateSearch(params);
-      if(mode==='cards') { if(!env.POKEWALLET_API_KEY)throw new ProviderError('Card pricing is not connected. Add POKEWALLET_API_KEY on the server.',503); const url=new URL('https://api.pokewallet.io/search');url.searchParams.set('q',q);url.searchParams.set('limit','20'); const data=await jsonFetch(url,{headers:{'X-API-Key':env.POKEWALLET_API_KEY}}); return {items:mapPokewallet(data),notice:'Cardmarket EUR estimates via Pok�Wallet, refreshed daily. Confirm language, set, number and condition.'}; }
       if(mode==='lego') {
         if(!env.REBRICKABLE_API_KEY)throw new ProviderError('LEGO catalogue is not connected. Add a Rebrickable API key on the server, or enter the set manually.',503);
         const number=q.includes('-')?q:`${q}-1`;
@@ -80,6 +81,16 @@ export function createProviders({ env = process.env, fetcher = fetch, now = Date
       url.searchParams.set(mode==='barcode'?'gtin':'q',q);url.searchParams.set('limit','20');url.searchParams.set('filter','buyingOptions:{FIXED_PRICE}');
       const data=await jsonFetch(url,{headers:{Authorization:`Bearer ${access}`,'X-EBAY-C-MARKETPLACE-ID':marketplace}});
       return {items:mapEbay(data),notice:'eBay active asking prices, excluding shipping and tax. These are not completed sales or a valuation. Listings may differ in edition, condition, completeness or quantity.'};
+    },
+    async soldSearch(params) {
+      const {q,marketplace}=validateSoldSearch(params);
+      if(!env.COMPSNIPER_API_KEY)throw new ProviderError('Sold pricing is not configured on this server yet. Add COMPSNIPER_API_KEY in Render.',503);
+      const url=new URL('https://api.compsniper.com/v1/scrape');
+      url.searchParams.set('keyword',q);url.searchParams.set('sold','true');url.searchParams.set('ebaySite',marketplace.replace('EBAY_','').toLowerCase());url.searchParams.set('count','20');
+      const data=await jsonFetch(url,{headers:{Authorization:`Bearer ${env.COMPSNIPER_API_KEY}`}});
+      const rows=Array.isArray(data.items)?data.items:(Array.isArray(data.results)?data.results:[]);
+      const items=rows.map((x,i)=>({id:String(x.itemId||x.id||i),title:String(x.title||'Sold eBay listing'),price:Number.isFinite(Number(x.soldPrice||x.price))?Math.round(Number(x.soldPrice||x.price)*100):null,currency:x.soldCurrency||x.currency||'EUR',condition:String(x.condition||'Condition not specified'),source:'eBay sold (CompSniper)',url:safeURL(x.url||x.itemUrl),image:ebayImageURL(x.thumbnailUrl||x.image),edition:'',soldAt:x.endedAt||x.soldDate||''}));
+      return {items,summary:data.summary||null,notice:'Recent sold eBay comps from CompSniper. Best Offer and accessory/bundle matches may require review.'};
     }
   };
 }
