@@ -191,7 +191,7 @@ async function exportData(csv=false) {
   const data=csv?toCSV(state.items):JSON.stringify({app:'cabinet',version:1,exportedAt:new Date().toISOString(),items:state.items},null,2);
   await shareFile(`cabinet-${today()}.${csv?'csv':'json'}`,data,csv?'text/csv':'application/json');toast(csv?'CSV export prepared.':'Full backup prepared. Keep it somewhere safe.');
 }
-document.addEventListener('click',async e=>{
+document.addEventListener('click',async e=>{const choice=e.target.closest('[data-theme-choice]');if(choice){state.theme=choice.dataset.themeChoice;await setSetting('theme',state.theme);applyTheme();closeModal();render();return;}
   const target=e.target.closest('button,a');if(!target)return;
   try{
     if(target.dataset.page){e.preventDefault();state.page=target.dataset.page;state.query='';state.category='All';state.condition='All';render();window.scrollTo(0,0);return;}
@@ -211,7 +211,6 @@ document.addEventListener('click',async e=>{
     else if(action==='connection-test'){const result=await api('/api/status');$('#connection-status').textContent=`Connected ? eBay ${result.ebay?'configured':'not configured'} ? Rebrickable ${result.rebrickable?'configured':'not configured'}`;}
   }catch(err){toast(err.message);}
 });
-document.addEventListener('click',async e=>{const b=e.target.closest('[data-theme-choice]');if(!b)return;state.theme=b.dataset.themeChoice;await setSetting('theme',state.theme);applyTheme();closeModal();render();});
 document.addEventListener('input',e=>{if(e.target.id==='search'){state.query=e.target.value;clearTimeout(queryTimer);queryTimer=setTimeout(refreshGrid,100);}});
 document.addEventListener('change',async e=>{
   try{
@@ -230,8 +229,7 @@ document.addEventListener('submit',async e=>{
   try{const f=Object.fromEntries(new FormData(e.target));const url=f.api.trim();if(url){const parsed=new URL(url);if(parsed.protocol!=='https:'||parsed.username||parsed.password||parsed.search||parsed.hash||parsed.pathname!=='/')throw new Error('Use an HTTPS server origin, without credentials, paths or query strings.');}await setSetting('api',url);state.api=url;await setSetting('accessKey',f.key);state.accessKey=f.key;toast('Connection saved.');}catch(err){toast(err.message);}
 });
 async function boot() {
-  try{state.items=await allItems();state.currency=(await getSetting('currency'))||'EUR';const savedTheme=await getSetting('theme');state.theme=savedTheme||'system';applyTheme();state.api=(await getSetting('api'))||'';state.accessKey=(await getSetting('accessKey'))||'';render();
-    if(!savedTheme)setTimeout(()=>showModal('Choose your appearance','<p class="scan-help">You can change this later in Settings.</p><div class="actions"><button class="btn" data-theme-choice="light">Light</button><button class="btn primary" data-theme-choice="dark">Dark</button><button class="btn" data-theme-choice="system">Use device setting</button></div>'),120);
+  try{state.items=await allItems();state.currency=(await getSetting('currency'))||'EUR';state.theme=(await getSetting('theme'))||'system';state.api=(await getSetting('api'))||'';state.accessKey=(await getSetting('accessKey'))||'';applyTheme();render();if(!(await getSetting('theme')))setTimeout(()=>showModal('Choose your appearance','<p class="scan-help">Choose how Cabinet should look.</p><div class="actions"><button class="btn" data-theme-choice="light">Light</button><button class="btn primary" data-theme-choice="dark">Dark</button><button class="btn" data-theme-choice="system">Use device setting</button></div>'),120);
     if(isNative())await registerBackHandler(exit=>{if(modal.open)closeModal();else if(state.page!=='collection'){state.page='collection';render();}else exit();});
     else if(!window.CABINET_STANDALONE&&location.protocol!=='file:'&&'serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
   }catch(err){$('#app').innerHTML=`<section class="empty"><h1>We couldn't open your cabinet</h1><p>${esc(err.message)}</p><a class="btn" href="./">Try again</a></section>`;}
