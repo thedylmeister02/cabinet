@@ -27,7 +27,8 @@ const artClass = cat => cat === 'LEGO' ? 'lego' : cat === 'Trading cards' ? 'car
 const art = item => item.photo ? `<img src="${esc(item.photo)}" alt="${esc(item.title)}" loading="lazy">` : icon(categoryIcon(item.category));
 const opts = (list, selected) => list.map(x => `<option ${x === selected ? 'selected' : ''} value="${esc(x)}">${esc(x)}</option>`).join('');
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
-let state = { items: [], page: 'collection', currency: 'EUR', query: '', category: 'All', condition: 'All', sort: 'newest', demo: false, api: '', accessKey: '' };
+let state = { items: [], page: 'collection', currency: 'EUR', theme: 'system', query: '', category: 'All', condition: 'All', sort: 'newest', demo: false, api: '', accessKey: '' };
+function applyTheme(){document.documentElement.dataset.theme=state.theme==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):state.theme;}
 let scanStream, scanTimer, toastTimer, lastFocus, queryTimer;
 const modal = $('#modal');
 function toast(message) { const el = $('#toast'); el.textContent = message; el.style.display = 'block'; clearTimeout(toastTimer); toastTimer = setTimeout(() => el.style.display = 'none', 4500); }
@@ -210,12 +211,14 @@ document.addEventListener('click',async e=>{
     else if(action==='connection-test'){const result=await api('/api/status');$('#connection-status').textContent=`Connected ? eBay ${result.ebay?'configured':'not configured'} ? Rebrickable ${result.rebrickable?'configured':'not configured'}`;}
   }catch(err){toast(err.message);}
 });
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-theme-choice]');if(!b)return;state.theme=b.dataset.themeChoice;await setSetting('theme',state.theme);applyTheme();closeModal();render();});
 document.addEventListener('input',e=>{if(e.target.id==='search'){state.query=e.target.value;clearTimeout(queryTimer);queryTimer=setTimeout(refreshGrid,100);}});
 document.addEventListener('change',async e=>{
   try{
     if(e.target.id==='condition-filter'){state.condition=e.target.value;refreshGrid();}
     if(e.target.id==='sort'){state.sort=e.target.value;refreshGrid();}
     if(e.target.id==='currency'){await setSetting('currency',e.target.value);state.currency=e.target.value;render();toast('Display currency updated.');}
+    if(e.target.id==='theme'){await setSetting('theme',e.target.value);state.theme=e.target.value;applyTheme();render();toast('Appearance updated.');}
     if(e.target.id==='restore-file'){
       const file=e.target.files[0];e.target.value='';if(!file)return;if(file.size>50*1024*1024)throw new Error('Backup exceeds 50 MB.');const items=parseBackup(await file.text());
       confirmDialog('Restore this backup?',`Replace your current ${state.items.length} entries with ${items.length} entries from this backup? This includes photos. Export your current collection first if you need to keep it.`,async()=>{await replaceItems(items);state.items=await allItems();closeModal();render();toast('Backup restored.');});
@@ -227,7 +230,8 @@ document.addEventListener('submit',async e=>{
   try{const f=Object.fromEntries(new FormData(e.target));const url=f.api.trim();if(url){const parsed=new URL(url);if(parsed.protocol!=='https:'||parsed.username||parsed.password||parsed.search||parsed.hash||parsed.pathname!=='/')throw new Error('Use an HTTPS server origin, without credentials, paths or query strings.');}await setSetting('api',url);state.api=url;await setSetting('accessKey',f.key);state.accessKey=f.key;toast('Connection saved.');}catch(err){toast(err.message);}
 });
 async function boot() {
-  try{state.items=await allItems();state.currency=(await getSetting('currency'))||'EUR';state.api=(await getSetting('api'))||'';state.accessKey=(await getSetting('accessKey'))||'';render();
+  try{state.items=await allItems();state.currency=(await getSetting('currency'))||'EUR';const savedTheme=await getSetting('theme');state.theme=savedTheme||'system';applyTheme();state.api=(await getSetting('api'))||'';state.accessKey=(await getSetting('accessKey'))||'';render();
+    if(!savedTheme)setTimeout(()=>showModal('Choose your appearance','<p class="scan-help">You can change this later in Settings.</p><div class="actions"><button class="btn" data-theme-choice="light">Light</button><button class="btn primary" data-theme-choice="dark">Dark</button><button class="btn" data-theme-choice="system">Use device setting</button></div>'),120);
     if(isNative())await registerBackHandler(exit=>{if(modal.open)closeModal();else if(state.page!=='collection'){state.page='collection';render();}else exit();});
     else if(!window.CABINET_STANDALONE&&location.protocol!=='file:'&&'serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
   }catch(err){$('#app').innerHTML=`<section class="empty"><h1>We couldn't open your cabinet</h1><p>${esc(err.message)}</p><a class="btn" href="./">Try again</a></section>`;}
